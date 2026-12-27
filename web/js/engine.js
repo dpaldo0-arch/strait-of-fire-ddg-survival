@@ -96,7 +96,7 @@
       this._tmpDir = null;
 
       this._initThree();
-      this._applyEnvironment('finale');
+      this._applyEnvironment('sunset');
       this.applySettings();
       this._bindResize();
       this._startLoop();
@@ -104,6 +104,9 @@
 
     _initThree() {
       const THREE = root.THREE;
+      this.texLib = root.SOF_TEX.getLibrary(THREE);
+      this.envMapCache = {};
+      this.funnelTick = 0;
       this._tmpV = new THREE.Vector3();
       this._tmpV2 = new THREE.Vector3();
       this._tmpDir = new THREE.Vector3();
@@ -116,50 +119,50 @@
       });
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.1;
+      this.renderer.toneMappingExposure = 1.18;
 
       this.scene = new THREE.Scene();
-      this.fog = new THREE.FogExp2(0x2c3944, 0.0042);
+      this.fog = new THREE.FogExp2(0xbd6d52, 0.0026);
       this.scene.fog = this.fog;
 
-      this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 900);
+      this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 950);
       this.scene.add(this.camera);
 
       // Lights
-      this.hemi = new THREE.HemisphereLight(0xc2d7f0, 0x3b4d5c, 1.35);
+      this.hemi = new THREE.HemisphereLight(0xc2d7f0, 0x3b4d5c, 1.45);
       this.scene.add(this.hemi);
-      this.sun = new THREE.DirectionalLight(0xfff5e0, 2.2);
+      this.sun = new THREE.DirectionalLight(0xfff5e0, 2.3);
       this.sun.position.set(45, 72, -52);
       this.scene.add(this.sun);
       // Local gun-mount rim light keeps .50-cal receiver, brass belt & loader visible at night!
-      this.gunFill = new THREE.PointLight(0xffdfb0, 0.75, 5.5);
-      this.gunFill.position.set(0.3, 0.35, -0.3);
+      this.gunFill = new THREE.PointLight(0xffdfb0, 0.85, 6.0);
+      this.gunFill.position.set(0.35, 0.38, -0.32);
       this.camera.add(this.gunFill);
 
       // Sky dome
       this.skyMat = SH.createSkyMaterial(THREE);
-      this.sky = new THREE.Mesh(new THREE.SphereGeometry(620, 24, 14), this.skyMat);
+      this.sky = new THREE.Mesh(new THREE.SphereGeometry(680, 24, 14), this.skyMat);
       this.scene.add(this.sky);
 
       // Ocean
       this.oceanMat = SH.createOceanMaterial(THREE);
-      this.oceanGeo = new THREE.PlaneGeometry(760, 760, 88, 88);
+      this.oceanGeo = new THREE.PlaneGeometry(820, 820, 96, 96);
       this.oceanGeo.rotateX(-Math.PI / 2);
       this.ocean = new THREE.Mesh(this.oceanGeo, this.oceanMat);
       this.scene.add(this.ocean);
 
-      // Ship + Escorts + Coastlines
-      this.ship = M.buildDestroyer(THREE, D);
+      // Ship + Escorts + Displaced Stratified Coastlines
+      this.ship = M.buildDestroyer(THREE, D, this.texLib);
       this.scene.add(this.ship.group);
 
-      this.escorts = M.buildEscorts(THREE);
+      this.escorts = M.buildEscorts(THREE, this.texLib);
       this.escorts.forEach(e => this.scene.add(e.group));
 
-      this.coast = M.buildCoastlines(THREE);
+      this.coast = M.buildCoastlines(THREE, this.texLib);
       this.scene.add(this.coast.group);
 
       // First-person weapon rig mounted inside camera
-      this.fp = M.buildFirstPersonTurret(THREE);
+      this.fp = M.buildFirstPersonTurret(THREE, this.texLib);
       this.fp.rig.visible = false;
       this.camera.add(this.fp.rig);
 
@@ -262,9 +265,15 @@
       this.oceanMat.uniforms.uFogDensity.value = this.fog.density;
       this.oceanMat.uniforms.uWaveAmp.value = env.waveAmp;
 
+      // Real maritime sky reflection envMap for steel, brass, and glass PBR materials!
+      if (!this.envMapCache[name] && root.SOF_TEX) {
+        this.envMapCache[name] = root.SOF_TEX.buildEnvMap(root.THREE, this.renderer, env.skyTop, env.skyMid, env.skyHorizon, env.oceanShallow);
+      }
+      if (this.envMapCache[name]) this.scene.environment = this.envMapCache[name];
+
       // Night searchlights & bridge glow
       this.ship.bridgeWinMat.emissiveIntensity = 0.45 + env.nightLights * 0.95;
-      const beamAlpha = env.searchlights ? (0.20 + visBonus * 0.08) : 0.0;
+      const beamAlpha = env.searchlights ? (0.18 + visBonus * 0.08) : 0.0;
       this.ship.searchlights.forEach(sl => {
         if (sl.beam.userData.beamMat) {
           sl.beam.userData.beamMat.uniforms.uOpacity.value = beamAlpha;
@@ -285,7 +294,7 @@
       this.firing = false;
       this.fp.rig.visible = false;
       this.ship.turrets.forEach(t => t.mount.visible = true);
-      this._applyEnvironment('finale');
+      this._applyEnvironment('sunset');
       A.setCombatMode(false);
       this.camera.fov = 56;
       this.camera.updateProjectionMatrix();
@@ -546,7 +555,7 @@
     _spawnEnemy(typeId) {
       const def = D.ENEMY_TYPES[typeId];
       if (!def) return null;
-      const built = M.buildEnemyMesh(root.THREE, typeId, D);
+      const built = M.buildEnemyMesh(root.THREE, typeId, D, this.texLib);
       // Spawn around the ship, preferring arcs visible from player's current turret (+ flanks)
       const angleBase = this.yaw + (Math.random() - 0.5) * 2.15;
       const ang = (Math.random() < 0.72) ? angleBase : (Math.random() * Math.PI * 2);
@@ -787,7 +796,7 @@
       A.playMissileLaunch();
       this._showWarning(`DEFENSIVE MISSILE LAUNCHED (${this.missilesLeft} LEFT)`, 3.2);
       this._say('brace');
-      this._spawnBurst(startPos, 0xffc066, 14, 10, 0.75);
+      this._spawnBurst(startPos, 0xffc066, 8, 7, 0.55);
       if (this.save.settings.vibration) A.vibrate(95);
       return true;
     }
@@ -815,21 +824,39 @@
     }
 
     _spawnBurst(pos, colorHex, count, speed, life, isSplash) {
+      const THREE = root.THREE;
       const preset = D.GRAPHICS_PRESETS[this.save.settings.graphics] || D.GRAPHICS_PRESETS.high;
       const n = Math.max(2, Math.round(count * preset.particles));
-      const mat = new root.THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 });
+      const isDark = (colorHex === 0x26282c || colorHex === 0x2a2c30 || colorHex === 0x383a3e);
+      const isFire = !isSplash && !isDark;
+      const tex = isSplash ? this.texLib.puffSplash : (isDark ? this.texLib.puffSmoke : this.texLib.puffFire);
+
       for (let i = 0; i < n; i++) {
-        const m = new root.THREE.Mesh(this._geoBox, mat);
-        const sz = (isSplash ? 0.55 : 0.48) * (0.6 + Math.random() * 1.1);
-        m.scale.setScalar(sz);
-        m.position.copy(pos);
-        const vel = new root.THREE.Vector3(
-          (Math.random() - 0.5) * speed * 1.4,
-          (Math.random() * (isSplash ? 1.5 : 1.0) + 0.25) * speed,
-          (Math.random() - 0.5) * speed * 1.4
+        const mat = new THREE.SpriteMaterial({
+          map: tex,
+          color: isFire ? colorHex : 0xffffff,
+          transparent: true,
+          opacity: isDark ? 0.62 : 0.90,
+          blending: isFire ? THREE.AdditiveBlending : THREE.NormalBlending,
+          depthWrite: false,
+          fog: false
+        });
+        const sp = new THREE.Sprite(mat);
+        const sz = (isSplash ? 2.1 : (isDark ? 3.5 : 2.6)) * (0.7 + Math.random() * 0.95);
+        sp.scale.set(sz, sz, 1);
+        sp.position.copy(pos);
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * speed * 1.15,
+          (Math.random() * (isSplash ? 1.55 : (isDark ? 0.85 : 1.05)) + 0.25) * speed,
+          (Math.random() - 0.5) * speed * 1.15
         );
-        this.scene.add(m);
-        this.particles.push({ mesh: m, mat, vel, age: 0, life: life * (0.65 + Math.random() * 0.55), grav: isSplash ? 26 : 12 });
+        this.scene.add(sp);
+        this.particles.push({
+          mesh: sp, mat, vel, age: 0,
+          life: life * (0.72 + Math.random() * 0.52),
+          grav: isSplash ? 20 : (isDark ? -2.2 : 4.5),
+          baseSz: sz, grow: isDark ? 2.2 : (isSplash ? 1.25 : 1.7)
+        });
       }
     }
 
@@ -999,10 +1026,19 @@
         }
       });
 
-      // Scroll Strait of Hormuz coastlines continuously past ship
+      // Ambient faint gas-turbine exhaust drifting aft from both smokestacks!
+      this.funnelTick -= dt;
+      if (this.funnelTick <= 0 && this.ship.funnelOffsets) {
+        this.funnelTick = 0.26;
+        const fPos = this.ship.funnelOffsets[Math.floor(Math.random() * this.ship.funnelOffsets.length)]
+          .clone().applyMatrix4(this.ship.group.matrixWorld);
+        this._spawnBurst(fPos, 0x2a2c30, 1, 2.6, 2.1);
+      }
+
+      // Scroll continuous Strait of Hormuz mountain ridges endlessly past ship
       for (const r of this.coast.ridges) {
         r.position.z += 12.0 * dt;
-        if (r.position.z > 380) r.position.z -= 756;
+        if (r.position.z > 460) r.position.z -= 920;
       }
 
       // Rain animation around camera
@@ -1024,11 +1060,11 @@
         attr.needsUpdate = true;
       }
 
-      // Cinematic menu orbit camera (heroic bow-quarter view!)
+      // Cinematic menu orbit camera (World of Warships bow-quarter hero angle!)
       if (this.phase === 'menu') {
-        const ang = Math.PI - 0.58 + Math.sin(this.time * 0.16) * 0.35;
-        this.camera.position.set(Math.sin(ang) * 48, 13.5 + Math.sin(this.time * 0.35) * 2.2, Math.cos(ang) * 48);
-        this.camera.lookAt(0, 6.2, -5);
+        const ang = Math.PI - 0.88 + Math.sin(this.time * 0.14) * 0.25;
+        this.camera.position.set(Math.sin(ang) * 58, 12.2 + Math.sin(this.time * 0.35) * 1.6, Math.cos(ang) * 58);
+        this.camera.lookAt(8, 5.4, -5);
         return;
       }
 
@@ -1140,31 +1176,32 @@
 
       // Recoil kick + reload dip
       const dip = this.reloading ? Math.sin(reloadProg * Math.PI) * 0.14 : 0;
-      fp.gunBody.position.z = -0.62 + this.recoil * 0.08;
-      fp.gunBody.position.y = -0.34 - dip;
+      fp.gunBody.position.z = -0.60 + this.recoil * 0.08;
+      fp.gunBody.position.y = -0.35 - dip;
       fp.gunBody.rotation.x = this.recoil * 0.045 - dip * 0.45;
 
-      // Red-hot barrel glow
-      fp.barrelMat.emissiveIntensity = Math.pow(this.heat, 1.8) * 2.2;
+      // Red-hot barrel & perforated cooling jacket glow
+      const heatGlow = Math.pow(this.heat, 1.8) * 2.4;
+      fp.barrelMat.emissiveIntensity = heatGlow;
+      if (fp.perfMat) fp.perfMat.emissiveIntensity = heatGlow * 0.72;
 
-      // Muzzle flash star
+      // Muzzle flash sprite
       fp.flashGroup.visible = this.flashTimer > 0;
       if (fp.flashGroup.visible) {
-        fp.flashGroup.rotation.z = Math.random() * Math.PI;
-        fp.flashGroup.scale.setScalar(0.8 + Math.random() * 0.65);
+        fp.flashGroup.scale.setScalar(0.85 + Math.random() * 0.75);
       }
 
-      // Animated linked brass belt feeding left-to-right into receiver (clearly visible!)
+      // Animated linked copper-tipped brass belt feeding left-to-right into receiver
       const showBelt = !this.reloading && this.ammo > 0;
-      const shift = (this.beltPhase % 10) * 0.012;
+      const shift = (this.beltPhase % 10) * 0.011;
       fp.beltLinks.forEach((link, idx) => {
-        link.visible = showBelt && idx < Math.min(8, this.ammo);
-        const t = idx / 7;
-        const x = -0.22 + t * 0.19 + shift * 0.35;
-        const y = 0.02 + Math.sin(t * Math.PI) * 0.065;
+        link.visible = showBelt && idx < Math.min(9, this.ammo);
+        const t = idx / 8;
+        const x = -0.23 + t * 0.18 + shift * 0.32;
+        const y = 0.015 + Math.sin(t * Math.PI) * 0.058;
         const z = 0.04;
         link.position.set(x, y, z);
-        link.rotation.z = (1 - t) * 0.65;
+        link.rotation.z = (1 - t) * 0.58;
       });
 
       // Charging handle slides back at end of reload
@@ -1177,16 +1214,16 @@
         ? -0.28
         : -0.10;
 
-      // Visible AI ammunition loader leans in & passes fresh ammo box during reload!
+      // Proportional AI ammunition loader leans in & passes fresh ammo box during reload!
       if (this.reloading) {
         const lean = Math.sin(reloadProg * Math.PI);
-        fp.loader.position.x = -0.78 + lean * 0.26;
-        fp.loader.position.y = -0.94 + lean * 0.14;
+        fp.loader.position.x = -0.82 + lean * 0.26;
+        fp.loader.position.y = -0.96 + lean * 0.13;
         fp.spareCan.visible = reloadProg > 0.15 && reloadProg < 0.75;
         fp.loader.userData.arms.rotation.x = -0.5 * lean;
       } else {
-        fp.loader.position.x = -0.78;
-        fp.loader.position.y = -0.94 + Math.sin(this.time * 2.1) * 0.015;
+        fp.loader.position.x = -0.82;
+        fp.loader.position.y = -0.96 + Math.sin(this.time * 2.1) * 0.015;
         fp.spareCan.visible = false;
         fp.loader.userData.arms.rotation.x = Math.sin(this.time * 3.0) * 0.05;
       }
@@ -1452,10 +1489,12 @@
           continue;
         }
         p.vel.y -= p.grav * dt;
+        if (p.grav < 0) p.vel.z += 14 * dt; // funnel smoke drifts realistically aft!
         p.mesh.position.addScaledVector(p.vel, dt);
-        const k = 1 - p.age / p.life;
-        p.mesh.scale.setScalar(Math.max(0.05, p.mesh.scale.x * (0.985)));
-        p.mat.opacity = Math.max(0, k * 0.92);
+        const t = p.age / p.life;
+        const sz = (p.baseSz || 1.5) * (1 + t * (p.grow || 1.2));
+        p.mesh.scale.set(sz, sz, 1);
+        p.mat.opacity = Math.max(0, (1 - t) * (p.grav < 0 ? 0.34 : 0.88));
       }
       for (let i = this.shockwaves.length - 1; i >= 0; i--) {
         const w = this.shockwaves[i];

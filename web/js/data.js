@@ -99,7 +99,7 @@
     boss_vessel: {
       id: 'boss_vessel', name: 'Command Frigate Boss', category: 'boss',
       hp: 1650, speed: 6.5, damage: 430, fireInterval: 1.85, score: 2500, credits: 320,
-      hitRadius: 11.5, minAlt: 0, maxAlt: 0, pattern: 'boss', color: '#2f353b', scale: 1.0,
+      hitRadius: 11.5, minAlt: 0, maxAlt: 0, pattern: 'boss', color: '#6b7885', scale: 1.0,
       threatLevel: 5, surface: true, boss: true
     }
   };
