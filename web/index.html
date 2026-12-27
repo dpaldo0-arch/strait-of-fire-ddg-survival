@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08121e" />
+  <title>STRAIT OF FIRE — DDG Survival</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="damage-vignette"></div>
+
+  <!-- MAIN MENU OVERLAY -->
+  <section id="screen-menu" class="screen active">
+    <div class="menu-shade"></div>
+    <div class="menu-layout">
+      <div class="menu-brand">
+        <div class="menu-badge">FICTIONAL NAVAL DEFENSE · OFFLINE</div>
+        <h1 class="menu-title">STRAIT OF FIRE</h1>
+        <div class="menu-subtitle">DDG SURVIVAL</div>
+        <p class="menu-tagline">"Six guns. Eight missiles. One way out."</p>
+        <div class="menu-meta" id="menu-meta">CREDITS: 200 · MISSILES: 8/8</div>
+      </div>
+      <nav class="menu-buttons">
+        <button class="btn btn-primary" data-action="continue">CONTINUE CAMPAIGN</button>
+        <button class="btn btn-accent" data-action="new-campaign">NEW CAMPAIGN</button>
+        <button class="btn" data-action="endless">ENDLESS SURVIVAL</button>
+        <button class="btn" data-action="training">TRAINING</button>
+        <button class="btn btn-danger" data-action="hardcore">HARDCORE MODE</button>
+        <div class="menu-row">
+          <button class="btn btn-sm" data-action="upgrades">UPGRADES</button>
+          <button class="btn btn-sm" data-action="stats">STATISTICS</button>
+          <button class="btn btn-sm" data-action="settings">SETTINGS</button>
+          <button class="btn btn-sm" data-action="credits">CREDITS</button>
+        </div>
+      </nav>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD -->
+  <section id="screen-hud" class="screen">
+    <!-- Top Tactical Bar -->
+    <div class="hud-top">
+      <div class="hud-hp-card">
+        <div class="hud-row">
+          <span class="hud-label">DDG HULL</span>
+          <span id="hud-hp-text" class="hud-val">10,000 / 10,000 (100%)</span>
+        </div>
+        <div class="bar-track"><div id="hud-hp-bar" class="bar-fill"></div></div>
+        <div class="hud-row hud-tiny">
+          <span id="hud-cond">Fully operational</span>
+          <span id="hud-dc">DC ACTIVE · +19 HP/s</span>
+        </div>
+      </div>
+
+      <div class="hud-center-box">
+        <div id="hud-level" class="hud-level">LVL 1 · FIRST CONTACT</div>
+        <div id="hud-timer" class="hud-timer">05:00</div>
+        <div class="hud-row hud-tiny center-gap">
+          <span>SCORE <b id="hud-score">0</b></span>
+          <span>KILLS <b id="hud-kills">0</b></span>
+        </div>
+      </div>
+
+      <div class="hud-right-top">
+        <div class="hud-msl-box">
+          <div class="hud-label">DEFENSIVE MISSILES <span id="hud-msl-count">8/8</span></div>
+          <div id="hud-msl-pips" class="msl-pips"></div>
+          <div class="hud-fleet" id="hud-fleet">
+            <span>A <b id="hud-esc-a">100%</b></span>
+            <span>B <b id="hud-esc-b">100%</b></span>
+            <span id="hud-turret">M-1 BOW PORT</span>
+          </div>
+        </div>
+        <button id="btn-pause" class="icon-btn" aria-label="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <!-- Boss HP Bar -->
+    <div id="hud-boss" class="hud-boss hidden">
+      <div class="hud-label" id="hud-boss-name">COMMAND FRIGATE BOSS</div>
+      <div class="bar-track boss-track"><div id="hud-boss-bar" class="bar-fill boss-fill"></div></div>
+    </div>
+
+    <!-- Threat Warning Banner -->
+    <div id="hud-warning" class="hud-warning hidden"></div>
+
+    <!-- Center Crosshair & Directional Hit Marker -->
+    <div class="reticle-wrap">
+      <svg id="reticle" viewBox="0 0 80 80" width="76" height="76">
+        <circle cx="40" cy="40" r="24" fill="none" stroke="rgba(220,248,255,0.55)" stroke-width="1.4" stroke-dasharray="10 8"/>
+        <line x1="40" y1="6" x2="40" y2="20" stroke="#dff8ff" stroke-width="2"/>
+        <line x1="40" y1="60" x2="40" y2="74" stroke="#dff8ff" stroke-width="2"/>
+        <line x1="6" y1="40" x2="20" y2="40" stroke="#dff8ff" stroke-width="2"/>
+        <line x1="60" y1="40" x2="74" y2="40" stroke="#dff8ff" stroke-width="2"/>
+        <circle cx="40" cy="40" r="2.6" fill="#ffcf4a"/>
+      </svg>
+      <div id="hit-marker" class="hit-marker hidden">✕</div>
+      <div id="edge-indicators"></div>
+    </div>
+
+    <!-- Crew Radio Comms Subtitle Strip -->
+    <div id="comms-strip" class="comms-strip hidden">
+      <span id="comms-call" class="comms-call">CONN</span>
+      <span id="comms-text" class="comms-text"></span>
+    </div>
+
+    <!-- Mini Radar (bottom-left above aim hint) -->
+    <div id="hud-radar" class="hud-radar">
+      <canvas id="radar-canvas" width="92" height="92"></canvas>
+    </div>
+
+    <!-- Touch Aim Zone (Left Side) -->
+    <div id="touch-aim-zone" class="touch-aim-zone">
+      <div id="aim-hint" class="aim-hint">DRAG TO AIM</div>
+    </div>
+
+    <!-- Weapon Telemetry & Action Controls (Right Side) -->
+    <div id="hud-weapon-zone" class="hud-weapon-zone">
+      <div class="ammo-panel">
+        <div class="hud-row">
+          <span class="hud-label">.50 CAL BELT</span>
+          <span class="hud-inf">∞ RESERVE</span>
+        </div>
+        <div id="hud-ammo" class="ammo-count">100<span>/100</span></div>
+        <div class="hud-row hud-tiny"><span id="hud-reload-lbl">READY</span><span id="hud-heat-lbl">COOL</span></div>
+        <div class="bar-track heat-track"><div id="hud-heat-bar" class="bar-fill heat-fill"></div></div>
+        <div id="reload-bar-wrap" class="bar-track reload-track hidden"><div id="hud-reload-bar" class="bar-fill reload-fill"></div></div>
+      </div>
+
+      <div class="action-buttons" id="action-buttons">
+        <button id="btn-zoom" class="ctrl-btn ctrl-sm" type="button">ZOOM</button>
+        <button id="btn-reload" class="ctrl-btn ctrl-sm" type="button">RELOAD</button>
+        <button id="btn-fire" class="ctrl-btn ctrl-fire" type="button">FIRE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAUSE MODAL -->
+  <section id="screen-pause" class="screen modal-bg">
+    <div class="modal-card">
+      <h2>PAUSED</h2>
+      <p id="pause-subtitle" class="muted">Level 1 — First Contact</p>
+      <div class="modal-actions-col">
+        <button class="btn btn-primary" data-action="resume">RESUME BATTLE</button>
+        <button class="btn" data-action="pause-settings">SETTINGS</button>
+        <button class="btn" data-action="restart-level">RESTART LEVEL</button>
+        <button class="btn btn-danger" data-action="quit-menu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VICTORY / INTERMISSION / DEFEAT MODAL -->
+  <section id="screen-result" class="screen modal-bg">
+    <div class="modal-card modal-wide">
+      <div id="result-badge" class="menu-badge">MISSION COMPLETE</div>
+      <h2 id="result-title">LEVEL 1 CLEARED</h2>
+      <div class="result-grid" id="result-grid"></div>
+      <div id="result-achievements" class="ach-toast-row"></div>
+
+      <div id="turret-picker-wrap" class="turret-picker-wrap">
+        <div class="hud-label">SWITCH TURRET STATION (ALL 6 .50-CAL MOUNTS)</div>
+        <div id="turret-picker" class="turret-picker"></div>
+      </div>
+
+      <div class="modal-actions-row">
+        <button class="btn" data-action="result-upgrades">UPGRADES</button>
+        <button class="btn" data-action="quit-menu">MAIN MENU</button>
+        <button class="btn btn-primary" id="btn-next-action" data-action="next-level">NEXT MISSION</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- UPGRADES MODAL -->
+  <section id="screen-upgrades" class="screen modal-bg">
+    <div class="modal-card modal-xl">
+      <div class="modal-head">
+        <div>
+          <h2>ARMORY &amp; SHIP UPGRADES</h2>
+          <p class="muted">Spend earned credits — zero real-money purchases.</p>
+        </div>
+        <div class="credits-pill">CREDITS: <b id="upg-credits">200</b></div>
+      </div>
+      <div id="upgrades-list" class="upgrades-grid"></div>
+      <div class="modal-actions-row">
+        <button class="btn btn-primary" data-action="close-modal">DONE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATISTICS & ACHIEVEMENTS MODAL -->
+  <section id="screen-stats" class="screen modal-bg">
+    <div class="modal-card modal-xl">
+      <div class="modal-head">
+        <div>
+          <h2>SERVICE RECORD &amp; ACHIEVEMENTS</h2>
+          <p class="muted">Progress saved automatically offline.</p>
+        </div>
+        <div class="credits-pill">ACHIEVEMENTS: <b id="ach-count">0/7</b></div>
+      </div>
+      <div id="stats-grid" class="stats-grid"></div>
+      <h3 class="sub-head">NAVAL HONORS</h3>
+      <div id="ach-grid" class="ach-grid"></div>
+      <div class="modal-actions-row">
+        <button class="btn btn-primary" data-action="close-modal">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS MODAL -->
+  <section id="screen-settings" class="screen modal-bg">
+    <div class="modal-card modal-xl">
+      <div class="modal-head">
+        <div>
+          <h2>SETTINGS</h2>
+          <p class="muted">Audio, graphics, FPS cap, gyroscope, and mobile control layout.</p>
+        </div>
+      </div>
+      <div class="settings-grid" id="settings-grid"></div>
+      <div class="modal-actions-row">
+        <button class="btn btn-danger btn-sm" data-action="reset-data">RESET SAVE DATA</button>
+        <button class="btn btn-primary" data-action="close-modal">SAVE &amp; CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CREDITS MODAL -->
+  <section id="screen-credits" class="screen modal-bg">
+    <div class="modal-card">
+      <h2>STRAIT OF FIRE</h2>
+      <div class="menu-subtitle" style="margin-bottom:10px;">DDG SURVIVAL</div>
+      <p class="muted">"Six guns. Eight missiles. One way out."</p>
+      <div class="credits-body">
+        <p>A fictional, arcade-style 3D mobile naval defense game built with <b>Three.js (WebGL)</b>, custom GLSL ocean &amp; sky shaders, procedural Web Audio synthesis, and a hardware-accelerated native Android shell.</p>
+        <p>15 campaign levels × 5 minutes each (75 minutes active combat) · 6 .50-caliber turrets · 8 non-replenishing defensive missiles · 12 fictional enemy units · 10 credit upgrades · 4 game modes · 100% offline, zero ads, zero microtransactions.</p>
+        <p class="muted" style="font-size:11px;">All ships, factions, scenarios, and engagements are purely fictional for arcade entertainment.</p>
+      </div>
+      <div class="modal-actions-row">
+        <button class="btn btn-primary" data-action="close-modal">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Achievement Toast -->
+  <div id="ach-toast" class="ach-toast hidden"></div>
+
+  <!-- Scripts (bundled 100% offline, classic script order for guaranteed WebView compatibility) -->
+  <script src="vendor/three.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/shaders.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

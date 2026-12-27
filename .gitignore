@@ -1,0 +1,6 @@
+node_modules/
+build/work/
+tests/shots/
+android/release-debug.jks
+*.log
+.DS_Store
